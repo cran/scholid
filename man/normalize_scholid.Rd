@@ -13,17 +13,18 @@ normalize_scholid(x, type)
 \code{\link[=scholid_types]{scholid_types()}} for supported values.}
 }
 \value{
-A character vector with the same length as \code{x}. Invalid, checksum-
-failing, or structurally non-matching inputs yield \code{NA_character_}.
+A character vector with the same length as \code{x}. Values that are
+\code{NA}, invalid, checksum-failing, or structurally non-matching yield
+\code{NA_character_}.
 }
 \description{
 Vectorized normalizer that converts supported scholarly identifier values
 to a canonical form (e.g., removing URL prefixes, labels, or separators).
 
 Normalization requires that inputs match the expected identifier structure.
-For identifier types with checksum algorithms (ORCID, ROR, ISNI, ISBN, ISSN),
-normalization also requires checksum-valid values. Inputs that do not meet
-these requirements yield \code{NA_character_}.
+For identifier types that define a checksum, normalization also requires
+checksum-valid values. Inputs that do not meet these requirements yield
+\code{NA_character_}.
 
 Normalized outputs are canonical, type-specific representations of valid
 identifiers.
@@ -31,17 +32,28 @@ identifiers.
 Use \code{\link[=is_scholid]{is_scholid()}} to test whether already-canonical values are valid
 identifiers of a given type. Both functions apply checksum verification
 where applicable; normalization additionally accepts wrapped input forms
-and returns canonical strings. Invisible characters, such as a soft
-hyphen or a byte order mark, are removed before normalization. For DOI
-case, see "Validation in scholid" in the DOI section of the \emph{How
+and returns canonical strings.
+
+Before normalizing, invisible characters are removed and Unicode spaces
+count as whitespace. For some types, Unicode dashes and full-width digits
+are read as their ASCII forms. See "Input characters" in the \emph{How
 Scholarly Identifiers Are Defined} vignette
-(\code{vignette("scholid_definitions", package = "scholid")}).
+(\code{vignette("scholid_definitions", package = "scholid")}). Its DOI
+section covers DOI case and the percent-decoding of \code{doi.org} URLs.
+
+Wrapped forms include each type's resolver URL and CURIE, and arXiv
+DOIs for arXiv identifiers. "Resolver URLs and CURIEs" in the same
+vignette says how they are read, and each type's section names its
+forms. \code{\link[=format_scholid]{format_scholid()}} writes these forms.
 }
 \examples{
 normalize_scholid("https://doi.org/10.1000/182", "doi")
 normalize_scholid("https://orcid.org/0000-0002-1825-0097", "orcid")
+normalize_scholid("pubmed:12345678", "pmid")
+normalize_scholid("https://doi.org/10.48550/arXiv.2101.00001", "arxiv")
 
 }
 \seealso{
-\code{\link[=is_scholid]{is_scholid()}}, \code{\link[=scholid_types]{scholid_types()}}
+\code{\link[=is_scholid]{is_scholid()}}, \code{\link[=format_scholid]{format_scholid()}}, \code{\link[=scholid_key]{scholid_key()}},
+\code{\link[=scholid_types]{scholid_types()}}
 }

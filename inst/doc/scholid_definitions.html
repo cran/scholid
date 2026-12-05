@@ -278,6 +278,266 @@ candidates use 4–9 digits and do not match digits immediately following
 <p>For the authoritative type list and order, call
 <code>scholid_types()</code> in R.</p>
 </div>
+<div id="input-characters" class="section level2">
+<h2>Input characters</h2>
+<p>Text copied from PDFs, word processors, and web pages often contains
+characters that look like ASCII but are not. scholid handles them as
+follows.</p>
+<ul>
+<li><strong>Invisible characters</strong>: the soft hyphen (U+00AD),
+zero-width and directional marks (U+200B–U+200F, U+202A–U+202E,
+U+2060–U+2064, U+2066–U+2069), and the byte order mark (U+FEFF). They
+are never part of an identifier. <code>is_scholid()</code> returns
+<code>FALSE</code> for values that contain one;
+<code>normalize_scholid()</code>, <code>extract_scholid()</code>, and
+<code>detect_scholid_type()</code> remove them first.</li>
+<li><strong>Unicode spaces</strong>: the no-break space (U+00A0),
+U+1680, U+2000–U+200A, U+202F, U+205F, and the ideographic space
+(U+3000). They count as whitespace wherever an ASCII space does: they
+are trimmed, they may follow a label or separate digit groups, and they
+end a match in extraction. No identifier contains one, so
+<code>is_scholid()</code> returns <code>FALSE</code>.</li>
+<li><strong>Unicode dashes</strong> (U+2010–U+2013, U+2212, U+FE63,
+U+FF0D) and <strong>full-width digits</strong> (U+FF10–U+FF19):
+<code>normalize_scholid()</code>, <code>extract_scholid()</code>, and
+<code>detect_scholid_type()</code> read them as <code>-</code> and
+<code>0</code>–<code>9</code> for the types in the table below.
+<code>is_scholid()</code> and <code>classify_scholid()</code> accept
+only the ASCII characters. The em dash (U+2014) is never read as a
+hyphen.</li>
+</ul>
+<table>
+<colgroup>
+<col width="20%" />
+<col width="23%" />
+<col width="55%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Types</th>
+<th>Dashes</th>
+<th>Full-width digits</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>orcid</code>, <code>isbn</code>, <code>isni</code></td>
+<td>Yes</td>
+<td>Yes</td>
+</tr>
+<tr class="even">
+<td><code>issn</code></td>
+<td><code>normalize_scholid()</code> only</td>
+<td>Yes</td>
+</tr>
+<tr class="odd">
+<td><code>arxiv</code>, <code>bibcode</code>, <code>openalex</code>,
+<code>ror</code>, <code>uniprot</code>, <code>refseq</code>,
+<code>sra</code>, <code>geo</code>, <code>bioproject</code>,
+<code>assembly</code>, <code>pmcid</code>, <code>pmid</code></td>
+<td>No</td>
+<td>Yes</td>
+</tr>
+<tr class="even">
+<td><code>doi</code>, <code>ark</code>, <code>swhid</code>,
+<code>rrid</code></td>
+<td>No</td>
+<td>No</td>
+</tr>
+</tbody>
+</table>
+<p>Dashes are read as hyphens only for types that separate digit groups
+with hyphens. In free text, an en dash usually marks a page or year
+range, and <code>1998–2003</code> passes the ISSN checksum, so
+<code>extract_scholid()</code> doesn’t read dashes for ISSN. A DOI
+suffix may contain any Unicode character, and ARK names, SWHID
+qualifiers, and some RRID bodies are free-form, so those types keep
+dashes and digits as written.</p>
+</div>
+<div id="comparison-keys" class="section level2">
+<h2>Comparison keys</h2>
+<p>The same identifier can normalize to different strings: an ISBN-10
+and its ISBN-13 name one book, and <code>2101.00001v1</code> and
+<code>2101.00001v2</code> are versions of one preprint.
+<code>scholid_key()</code> normalizes values and then applies the type’s
+key rule, so that such values get the same key for
+<code>duplicated()</code>, <code>match()</code>, or
+<code>merge()</code>. A type’s key rule, if it has one, is stated in its
+“Validation in scholid” section. For every other type, the key is the
+normalized value.</p>
+<p>Keys are for comparing, not identifiers. Some keys don’t pass
+<code>is_scholid()</code>, and a key can leave out a version that tells
+two records apart. Store and show the normalized values instead.</p>
+</div>
+<div id="resolver-urls-and-curies" class="section level2">
+<h2>Resolver URLs and CURIEs</h2>
+<p>Each type’s section has a table with its resolver URL, the link form
+that the issuing authority documents, and its CURIE, the canonical <a href="https://bioregistry.io">Bioregistry</a> prefix, a colon, and the
+identifier. ISBNs have no resolver URL, and bibcodes have no Bioregistry
+prefix. Some tables also name older URLs that still resolve.</p>
+<p><code>normalize_scholid()</code> reads these forms:</p>
+<ul>
+<li>URLs with <code>http</code> or <code>https</code>, in any case, and
+with or without a slash at the end. ARK and SWHID keep that slash in
+some cases; see their sections.</li>
+<li>CURIEs with the prefix in any case, such as
+<code>PubMed:12345678</code>. The identifier must follow the colon
+directly.</li>
+<li>For arXiv, the DOIs that arXiv registers; see the arXiv
+section.</li>
+</ul>
+<p>The canonical forms of ARKs, SWHIDs, and RRIDs already start with
+their Bioregistry prefix and a colon (for RRIDs, in uppercase), so for
+these types the canonical form is the CURIE. <code>is_scholid()</code>
+and <code>classify_scholid()</code> accept canonical values only.</p>
+<p><code>format_scholid()</code> writes the forms in the URL and CURIE
+rows of these tables, and for arXiv the DOI. Older URLs and those under
+“Also read” are only read. It normalizes its input first, and
+<code>normalize_scholid()</code> reads back what it writes. For ARKs,
+SWHIDs, and RRIDs, it writes the canonical form as the CURIE, so RRIDs
+keep the uppercase <code>RRID:</code> prefix.</p>
+<p>The table below is generated with <code>format_scholid()</code> from
+one example per type. An empty cell means that the type has no such
+form, and <code>format_scholid()</code> stops with an error for it.</p>
+<table>
+<colgroup>
+<col width="7%" />
+<col width="48%" />
+<col width="28%" />
+<col width="15%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th align="left">Type</th>
+<th align="left">URL</th>
+<th align="left">CURIE</th>
+<th align="left">DOI</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td align="left"><code>doi</code></td>
+<td align="left"><code>https://doi.org/10.1000/182</code></td>
+<td align="left"><code>doi:10.1000/182</code></td>
+<td align="left"></td>
+</tr>
+<tr class="even">
+<td align="left"><code>arxiv</code></td>
+<td align="left"><code>https://arxiv.org/abs/2101.00001v1</code></td>
+<td align="left"><code>arxiv:2101.00001v1</code></td>
+<td align="left"><code>10.48550/arXiv.2101.00001</code></td>
+</tr>
+<tr class="odd">
+<td align="left"><code>bibcode</code></td>
+<td align="left"><code>https://ui.adsabs.harvard.edu/abs/1998AJ....116.1009R</code></td>
+<td align="left"></td>
+<td align="left"></td>
+</tr>
+<tr class="even">
+<td align="left"><code>openalex</code></td>
+<td align="left"><code>https://openalex.org/W2741809807</code></td>
+<td align="left"><code>openalex:W2741809807</code></td>
+<td align="left"></td>
+</tr>
+<tr class="odd">
+<td align="left"><code>swhid</code></td>
+<td align="left"><code>https://archive.softwareheritage.org/swh:1:cnt:94a9ed024d3859793618152ea559a168bbcbb5e2</code></td>
+<td align="left"><code>swh:1:cnt:94a9ed024d3859793618152ea559a168bbcbb5e2</code></td>
+<td align="left"></td>
+</tr>
+<tr class="even">
+<td align="left"><code>ark</code></td>
+<td align="left"><code>https://n2t.net/ark:/12148/btv1b8449691v</code></td>
+<td align="left"><code>ark:/12148/btv1b8449691v</code></td>
+<td align="left"></td>
+</tr>
+<tr class="odd">
+<td align="left"><code>isni</code></td>
+<td align="left"><code>https://isni.org/isni/0000000121032683</code></td>
+<td align="left"><code>isni:0000000121032683</code></td>
+<td align="left"></td>
+</tr>
+<tr class="even">
+<td align="left"><code>orcid</code></td>
+<td align="left"><code>https://orcid.org/0000-0002-1825-0097</code></td>
+<td align="left"><code>orcid:0000-0002-1825-0097</code></td>
+<td align="left"></td>
+</tr>
+<tr class="odd">
+<td align="left"><code>ror</code></td>
+<td align="left"><code>https://ror.org/01an7q238</code></td>
+<td align="left"><code>ror:01an7q238</code></td>
+<td align="left"></td>
+</tr>
+<tr class="even">
+<td align="left"><code>rrid</code></td>
+<td align="left"><code>https://scicrunch.org/resolver/RRID:AB_262044</code></td>
+<td align="left"><code>RRID:AB_262044</code></td>
+<td align="left"></td>
+</tr>
+<tr class="odd">
+<td align="left"><code>uniprot</code></td>
+<td align="left"><code>https://www.uniprot.org/uniprotkb/P12345</code></td>
+<td align="left"><code>uniprot:P12345</code></td>
+<td align="left"></td>
+</tr>
+<tr class="even">
+<td align="left"><code>refseq</code></td>
+<td align="left"><code>https://www.ncbi.nlm.nih.gov/nuccore/NM_001744.6</code></td>
+<td align="left"><code>refseq:NM_001744.6</code></td>
+<td align="left"></td>
+</tr>
+<tr class="odd">
+<td align="left"><code>sra</code></td>
+<td align="left"><code>https://www.ncbi.nlm.nih.gov/sra/SRR1553610</code></td>
+<td align="left"><code>insdc.sra:SRR1553610</code></td>
+<td align="left"></td>
+</tr>
+<tr class="even">
+<td align="left"><code>geo</code></td>
+<td align="left"><code>https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE2553</code></td>
+<td align="left"><code>geo:GSE2553</code></td>
+<td align="left"></td>
+</tr>
+<tr class="odd">
+<td align="left"><code>bioproject</code></td>
+<td align="left"><code>https://www.ncbi.nlm.nih.gov/bioproject/PRJNA257197</code></td>
+<td align="left"><code>bioproject:PRJNA257197</code></td>
+<td align="left"></td>
+</tr>
+<tr class="even">
+<td align="left"><code>assembly</code></td>
+<td align="left"><code>https://www.ncbi.nlm.nih.gov/datasets/genome/GCF_000001405.40</code></td>
+<td align="left"><code>ncbi.assembly:GCF_000001405.40</code></td>
+<td align="left"></td>
+</tr>
+<tr class="odd">
+<td align="left"><code>isbn</code></td>
+<td align="left"></td>
+<td align="left"><code>isbn:9780306406157</code></td>
+<td align="left"></td>
+</tr>
+<tr class="even">
+<td align="left"><code>issn</code></td>
+<td align="left"><code>https://portal.issn.org/resource/ISSN/0317-8471</code></td>
+<td align="left"><code>issn:0317-8471</code></td>
+<td align="left"></td>
+</tr>
+<tr class="odd">
+<td align="left"><code>pmcid</code></td>
+<td align="left"><code>https://pmc.ncbi.nlm.nih.gov/articles/PMC1234567/</code></td>
+<td align="left"><code>pmc:PMC1234567</code></td>
+<td align="left"></td>
+</tr>
+<tr class="even">
+<td align="left"><code>pmid</code></td>
+<td align="left"><code>https://pubmed.ncbi.nlm.nih.gov/12345678/</code></td>
+<td align="left"><code>pubmed:12345678</code></td>
+<td align="left"></td>
+</tr>
+</tbody>
+</table>
+</div>
 <div id="supported-types-overview" class="section level2">
 <h2>Supported types (overview)</h2>
 <table>
@@ -421,9 +681,9 @@ candidates use 4–9 digits and do not match digits immediately following
 </tbody>
 </table>
 <p>The sections below follow a consistent layout:
-<strong>Structure</strong>, <strong>Validation in scholid</strong>,
-<strong>Checksum</strong> (if applicable), and <strong>Structural
-regex</strong>.</p>
+<strong>Structure</strong>, <strong>Resolver URL and CURIE</strong>,
+<strong>Validation in scholid</strong>, <strong>Checksum</strong> (if
+applicable), and <strong>Structural regex</strong>.</p>
 <hr />
 </div>
 </div>
@@ -460,16 +720,72 @@ Handbook</a>, “Case Insensitivity of the DOI Name”)</li>
 10.1038/s41586-020-2649-2</code></pre>
 </div>
 </div>
+<div id="resolver-url-and-curie" class="section level2">
+<h2>Resolver URL and CURIE</h2>
+<table>
+<colgroup>
+<col width="26%" />
+<col width="39%" />
+<col width="34%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Form</th>
+<th>Example</th>
+<th>Source</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>URL</td>
+<td><code>https://doi.org/10.1000/182</code></td>
+<td><a href="https://www.doi.org/the-identifier/resources/factsheets/doi-resolution-documentation">DOI
+resolution documentation</a></td>
+</tr>
+<tr class="even">
+<td>Older URL</td>
+<td><code>https://dx.doi.org/10.1000/182</code></td>
+<td>Still resolves</td>
+</tr>
+<tr class="odd">
+<td>CURIE</td>
+<td><code>doi:10.1000/182</code></td>
+<td><a href="https://bioregistry.io/registry/doi">Bioregistry
+<code>doi</code></a></td>
+</tr>
+</tbody>
+</table>
+<p>The <a href="https://www.doi.org/the-identifier/resources/handbook">DOI
+Handbook</a> (section 4.7, “Percent-encoding”) percent-encodes most
+characters of a DOI in a URL. <code>format_scholid()</code> encodes only
+<code>%</code>, <code>#</code>, and <code>?</code>, as <code>%25</code>,
+<code>%23</code>, and <code>%3F</code>, because <code>doi.org</code>
+would otherwise read them as an escape, the start of a fragment, and the
+start of a query, and resolve a different DOI. It writes other
+characters as they are, so that the URL stays readable; browsers encode
+them when they send the request. So <code>10.1000/456#789</code> gives
+<code>https://doi.org/10.1000/456%23789</code>.
+<code>normalize_scholid()</code> decodes these URLs again. CURIEs are
+not encoded.</p>
+</div>
 <div id="validation-in-scholid" class="section level2">
 <h2>Validation in scholid</h2>
 <p>DOI validation is <strong>structural only</strong>. There is no
 checksum. Registry existence is not checked. Wrapped forms
 (<code>https://doi.org/…</code>, <code>doi:</code> labels) should be
 normalized before classification.</p>
+<p><code>normalize_scholid()</code> percent-decodes the part of a
+<code>doi.org</code> or <code>dx.doi.org</code> URL after the host, so
+<code>https://doi.org/10.1000%2F182</code> gives
+<code>10.1000/182</code>. Bare DOIs and <code>doi:</code> labels are not
+decoded, because <code>%</code> can be part of a DOI name. A URL with a
+malformed escape, or with escapes that don’t decode to valid text, is
+kept as written. <code>extract_scholid()</code> does not decode URLs in
+free text.</p>
 <p><code>is_scholid()</code> and <code>normalize_scholid()</code>
-preserve case. DOIs should be compared case-insensitively, for example
-by applying <code>tolower()</code> to both sides before comparing or
-deduplicating.</p>
+preserve case. DOIs should be compared case-insensitively for ASCII
+letters only: the key from <code>scholid_key()</code> turns ASCII
+letters into uppercase and keeps other characters as they are.</p>
 </div>
 <div id="structural-regex" class="section level2">
 <h2>Structural Regex</h2>
@@ -496,12 +812,40 @@ check character.</p>
 <p>Human-readable presentation uses an <code>ISNI</code> prefix and
 spaces in blocks of four:</p>
 <pre><code>ISNI 0000 0001 2146 438X</code></pre>
-<p>Preferred resolver URLs include:</p>
-<pre><code>https://isni.org/isni/000000012146438X</code></pre>
 <p>ORCID iDs use the same ISO/IEC 7064 MOD 11-2 checksum on 16
 characters but are canonicalized in <code>scholid</code> with hyphens.
 Compact checksum-valid 16-character strings are treated as ISNI;
 hyphenated strings are treated as ORCID.</p>
+</div>
+<div id="resolver-url-and-curie-1" class="section level2">
+<h2>Resolver URL and CURIE</h2>
+<table>
+<colgroup>
+<col width="26%" />
+<col width="39%" />
+<col width="34%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Form</th>
+<th>Example</th>
+<th>Source</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>URL</td>
+<td><code>https://isni.org/isni/000000012146438X</code></td>
+<td>ISNI Linked Data page (<code>isni.org/page/linked-data</code>)</td>
+</tr>
+<tr class="even">
+<td>CURIE</td>
+<td><code>isni:000000012146438X</code></td>
+<td><a href="https://bioregistry.io/registry/isni">Bioregistry
+<code>isni</code></a></td>
+</tr>
+</tbody>
+</table>
 </div>
 <div id="validation-in-scholid-1" class="section level2">
 <h2>Validation in scholid</h2>
@@ -542,6 +886,37 @@ may be <code>0</code>–<code>9</code> or <code>X</code>.</p>
 <pre><code>0000000218250097</code></pre>
 </div>
 </div>
+<div id="resolver-url-and-curie-2" class="section level2">
+<h2>Resolver URL and CURIE</h2>
+<table>
+<colgroup>
+<col width="26%" />
+<col width="39%" />
+<col width="34%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Form</th>
+<th>Example</th>
+<th>Source</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>URL</td>
+<td><code>https://orcid.org/0000-0002-1825-0097</code></td>
+<td><a href="https://info.orcid.org/documentation/integration-guide/orcid-id-display-guidelines/">ORCID
+iD display guidelines</a></td>
+</tr>
+<tr class="even">
+<td>CURIE</td>
+<td><code>orcid:0000-0002-1825-0097</code></td>
+<td><a href="https://bioregistry.io/registry/orcid">Bioregistry
+<code>orcid</code></a></td>
+</tr>
+</tbody>
+</table>
+</div>
 <div id="checksum-1" class="section level2">
 <h2>Checksum</h2>
 <p>Uses ISO 7064 Mod 11-2 algorithm.<br />
@@ -575,8 +950,37 @@ pattern</a></p>
 <h2>Structure</h2>
 <p>A ROR iD is a 9-character lowercase string:</p>
 <pre><code>0abcdef94</code></pre>
-<p>Preferred external form is the full URL:</p>
-<pre><code>https://ror.org/01an7q238</code></pre>
+</div>
+<div id="resolver-url-and-curie-3" class="section level2">
+<h2>Resolver URL and CURIE</h2>
+<table>
+<colgroup>
+<col width="26%" />
+<col width="39%" />
+<col width="34%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Form</th>
+<th>Example</th>
+<th>Source</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>URL</td>
+<td><code>https://ror.org/01an7q238</code></td>
+<td><a href="https://ror.readme.io/docs/identifier">ROR identifier
+pattern</a></td>
+</tr>
+<tr class="even">
+<td>CURIE</td>
+<td><code>ror:01an7q238</code></td>
+<td><a href="https://bioregistry.io/registry/ror">Bioregistry
+<code>ror</code></a></td>
+</tr>
+</tbody>
+</table>
 </div>
 <div id="checksum-2" class="section level2">
 <h2>Checksum</h2>
@@ -615,8 +1019,40 @@ RRID:SCR_007358
 RRID:IMSR_JAX:000664
 RRID:MGI:3840442
 RRID:Addgene_80088</code></pre>
-<p>Preferred resolver URLs include:</p>
-<pre><code>https://scicrunch.org/resolver/RRID:AB_262044</code></pre>
+</div>
+<div id="resolver-url-and-curie-4" class="section level2">
+<h2>Resolver URL and CURIE</h2>
+<table>
+<colgroup>
+<col width="26%" />
+<col width="39%" />
+<col width="34%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Form</th>
+<th>Example</th>
+<th>Source</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>URL</td>
+<td><code>https://scicrunch.org/resolver/RRID:AB_262044</code></td>
+<td><a href="https://bioregistry.io/registry/rrid">Bioregistry
+<code>rrid</code></a></td>
+</tr>
+<tr class="even">
+<td>CURIE</td>
+<td><code>rrid:AB_262044</code></td>
+<td><a href="https://bioregistry.io/registry/rrid">Bioregistry
+<code>rrid</code></a></td>
+</tr>
+</tbody>
+</table>
+<p>The canonical form is the CURIE. Bioregistry writes the prefix in
+lowercase, and <code>normalize_scholid()</code> reads
+<code>rrid:AB_262044</code> as <code>RRID:AB_262044</code>.</p>
 </div>
 <div id="validation-in-scholid-4" class="section level2">
 <h2>Validation in scholid</h2>
@@ -654,9 +1090,47 @@ UniProt-defined patterns.</p>
 <pre><code>P12345
 Q9H0H5
 A0A022YWF9</code></pre>
-<p>Preferred resolver URLs include:</p>
-<pre><code>https://www.uniprot.org/uniprot/P12345
-https://identifiers.org/uniprot/P12345</code></pre>
+</div>
+<div id="resolver-url-and-curie-5" class="section level2">
+<h2>Resolver URL and CURIE</h2>
+<table>
+<colgroup>
+<col width="26%" />
+<col width="39%" />
+<col width="34%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Form</th>
+<th>Example</th>
+<th>Source</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>URL</td>
+<td><code>https://www.uniprot.org/uniprotkb/P12345</code></td>
+<td><a href="https://www.uniprot.org/help/linking_to_uniprot">Linking to
+UniProt</a></td>
+</tr>
+<tr class="even">
+<td>Older URL</td>
+<td><code>https://www.uniprot.org/uniprot/P12345</code></td>
+<td>Still resolves</td>
+</tr>
+<tr class="odd">
+<td>Also read</td>
+<td><code>https://identifiers.org/uniprot/P12345</code></td>
+<td>identifiers.org</td>
+</tr>
+<tr class="even">
+<td>CURIE</td>
+<td><code>uniprot:P12345</code></td>
+<td><a href="https://bioregistry.io/registry/uniprot">Bioregistry
+<code>uniprot</code></a></td>
+</tr>
+</tbody>
+</table>
 </div>
 <div id="validation-in-scholid-5" class="section level2">
 <h2>Validation in scholid</h2>
@@ -692,10 +1166,54 @@ alphanumeric accession body, a period, and a version number.</p>
 NP_001735.1
 NC_003619.1
 NZ_CASIGT010000001.1</code></pre>
-<p>Preferred resolver URLs include:</p>
-<pre><code>https://www.ncbi.nlm.nih.gov/nuccore/NM_001744.6
-https://www.ncbi.nlm.nih.gov/protein/NP_001735.1
-https://identifiers.org/refseq/NM_001744.6</code></pre>
+</div>
+<div id="resolver-url-and-curie-6" class="section level2">
+<h2>Resolver URL and CURIE</h2>
+<table>
+<colgroup>
+<col width="26%" />
+<col width="39%" />
+<col width="34%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Form</th>
+<th>Example</th>
+<th>Source</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>URL (protein)</td>
+<td><code>https://www.ncbi.nlm.nih.gov/protein/NP_001735.1</code></td>
+<td><a href="https://bioregistry.io/registry/refseq">Bioregistry
+<code>refseq</code></a></td>
+</tr>
+<tr class="even">
+<td>URL (other)</td>
+<td><code>https://www.ncbi.nlm.nih.gov/nuccore/NM_001744.6</code></td>
+<td><a href="https://bioregistry.io/registry/refseq">Bioregistry
+<code>refseq</code></a></td>
+</tr>
+<tr class="odd">
+<td>Also read</td>
+<td><code>https://identifiers.org/refseq/NM_001744.6</code></td>
+<td>identifiers.org</td>
+</tr>
+<tr class="even">
+<td>CURIE</td>
+<td><code>refseq:NM_001744.6</code></td>
+<td><a href="https://bioregistry.io/registry/refseq">Bioregistry
+<code>refseq</code></a></td>
+</tr>
+</tbody>
+</table>
+<p>Protein records, with the prefixes <code>AP</code>, <code>NP</code>,
+<code>WP</code>, <code>XP</code>, and <code>YP</code> in the RefSeq
+accession table linked above, resolve under <code>/protein/</code>, and
+the others under <code>/nuccore/</code>.
+<code>normalize_scholid()</code> reads either path for any RefSeq
+accession.</p>
 </div>
 <div id="validation-in-scholid-6" class="section level2">
 <h2>Validation in scholid</h2>
@@ -708,6 +1226,9 @@ classification.</p>
 <p><code>GCA_</code> / <code>GCF_</code> genome assembly accessions are
 a separate type (<code>assembly</code>) and are not matched as
 RefSeq.</p>
+<p>The key from <code>scholid_key()</code> drops the version suffix, so
+<code>NM_000546.5</code> and <code>NM_000546.6</code> share the key
+<code>NM_000546</code>.</p>
 </div>
 <div id="structural-regex-6" class="section level2">
 <h2>Structural Regex</h2>
@@ -733,9 +1254,42 @@ SRX1234567
 SRR1553610
 ERR1234567
 DRR1234567</code></pre>
-<p>Preferred resolver URLs include:</p>
-<pre><code>https://www.ncbi.nlm.nih.gov/sra/SRR1553610
-https://identifiers.org/sra/SRR1553610</code></pre>
+</div>
+<div id="resolver-url-and-curie-7" class="section level2">
+<h2>Resolver URL and CURIE</h2>
+<table>
+<colgroup>
+<col width="26%" />
+<col width="39%" />
+<col width="34%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Form</th>
+<th>Example</th>
+<th>Source</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>URL</td>
+<td><code>https://www.ncbi.nlm.nih.gov/sra/SRR1553610</code></td>
+<td><a href="https://bioregistry.io/registry/insdc.sra">Bioregistry
+<code>insdc.sra</code></a></td>
+</tr>
+<tr class="even">
+<td>Also read</td>
+<td><code>https://identifiers.org/sra/SRR1553610</code></td>
+<td>identifiers.org</td>
+</tr>
+<tr class="odd">
+<td>CURIE</td>
+<td><code>insdc.sra:SRR1553610</code></td>
+<td><a href="https://bioregistry.io/registry/insdc.sra">Bioregistry
+<code>insdc.sra</code></a></td>
+</tr>
+</tbody>
+</table>
 </div>
 <div id="validation-in-scholid-7" class="section level2">
 <h2>Validation in scholid</h2>
@@ -770,9 +1324,42 @@ digits.</p>
 GSM313800
 GPL96
 GDS505</code></pre>
-<p>Preferred resolver URLs include:</p>
-<pre><code>https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE2553
-https://identifiers.org/geo/GSE2553</code></pre>
+</div>
+<div id="resolver-url-and-curie-8" class="section level2">
+<h2>Resolver URL and CURIE</h2>
+<table>
+<colgroup>
+<col width="26%" />
+<col width="39%" />
+<col width="34%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Form</th>
+<th>Example</th>
+<th>Source</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>URL</td>
+<td><code>https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE2553</code></td>
+<td><a href="https://www.ncbi.nlm.nih.gov/geo/info/linking.html">Citing
+and linking to GEO</a></td>
+</tr>
+<tr class="even">
+<td>Also read</td>
+<td><code>https://identifiers.org/geo/GSE2553</code></td>
+<td>identifiers.org</td>
+</tr>
+<tr class="odd">
+<td>CURIE</td>
+<td><code>geo:GSE2553</code></td>
+<td><a href="https://bioregistry.io/registry/geo">Bioregistry
+<code>geo</code></a></td>
+</tr>
+</tbody>
+</table>
 </div>
 <div id="validation-in-scholid-8" class="section level2">
 <h2>Validation in scholid</h2>
@@ -805,9 +1392,47 @@ prefix followed by digits.</p>
 <pre><code>PRJNA257197
 PRJEB12345
 PRJDB303</code></pre>
-<p>Preferred resolver URLs include:</p>
-<pre><code>https://www.ncbi.nlm.nih.gov/bioproject/PRJNA257197
-https://identifiers.org/bioproject/PRJNA257197</code></pre>
+</div>
+<div id="resolver-url-and-curie-9" class="section level2">
+<h2>Resolver URL and CURIE</h2>
+<table>
+<colgroup>
+<col width="26%" />
+<col width="39%" />
+<col width="34%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Form</th>
+<th>Example</th>
+<th>Source</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>URL</td>
+<td><code>https://www.ncbi.nlm.nih.gov/bioproject/PRJNA257197</code></td>
+<td>Links on NCBI record pages</td>
+</tr>
+<tr class="even">
+<td>Also read</td>
+<td><code>https://www.ncbi.nlm.nih.gov/bioproject/?term=PRJNA257197</code></td>
+<td><a href="https://bioregistry.io/registry/bioproject">Bioregistry
+<code>bioproject</code></a></td>
+</tr>
+<tr class="odd">
+<td>Also read</td>
+<td><code>https://identifiers.org/bioproject/PRJNA257197</code></td>
+<td>identifiers.org</td>
+</tr>
+<tr class="even">
+<td>CURIE</td>
+<td><code>bioproject:PRJNA257197</code></td>
+<td><a href="https://bioregistry.io/registry/bioproject">Bioregistry
+<code>bioproject</code></a></td>
+</tr>
+</tbody>
+</table>
 </div>
 <div id="validation-in-scholid-9" class="section level2">
 <h2>Validation in scholid</h2>
@@ -841,10 +1466,50 @@ version number.</p>
 <pre><code>GCF_000001405.40
 GCA_000001405.29
 GCA_009914755.4</code></pre>
-<p>Preferred resolver URLs include:</p>
-<pre><code>https://www.ncbi.nlm.nih.gov/assembly/GCF_000001405.40
-https://www.ncbi.nlm.nih.gov/datasets/genome/GCF_000001405.40/
-https://identifiers.org/insdc.gcf:GCF_000001405.40</code></pre>
+</div>
+<div id="resolver-url-and-curie-10" class="section level2">
+<h2>Resolver URL and CURIE</h2>
+<table>
+<colgroup>
+<col width="26%" />
+<col width="39%" />
+<col width="34%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Form</th>
+<th>Example</th>
+<th>Source</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>URL</td>
+<td><code>https://www.ncbi.nlm.nih.gov/datasets/genome/GCF_000001405.40</code></td>
+<td><a href="https://bioregistry.io/registry/ncbi.assembly">Bioregistry
+<code>ncbi.assembly</code></a></td>
+</tr>
+<tr class="even">
+<td>Older URL</td>
+<td><code>https://www.ncbi.nlm.nih.gov/assembly/GCF_000001405.40</code></td>
+<td>Redirects since NCBI Assembly was retired in 2024</td>
+</tr>
+<tr class="odd">
+<td>Also read</td>
+<td><code>https://identifiers.org/insdc.gcf:GCF_000001405.40</code></td>
+<td>identifiers.org</td>
+</tr>
+<tr class="even">
+<td>CURIE</td>
+<td><code>ncbi.assembly:GCF_000001405.40</code></td>
+<td><a href="https://bioregistry.io/registry/ncbi.assembly">Bioregistry
+<code>ncbi.assembly</code></a></td>
+</tr>
+</tbody>
+</table>
+<p>Bioregistry also has the prefixes <code>insdc.gca</code> and
+<code>insdc.gcf</code> for one kind of accession each.
+<code>ncbi.assembly</code> covers both.</p>
 </div>
 <div id="validation-in-scholid-10" class="section level2">
 <h2>Validation in scholid</h2>
@@ -858,6 +1523,9 @@ before classification.</p>
 <p>RefSeq gene and protein accessions (<code>NM_</code>,
 <code>NP_</code>, …) are validated separately and are not accepted as
 <code>assembly</code>.</p>
+<p>The key from <code>scholid_key()</code> drops the version suffix.
+<code>GCA_</code> and <code>GCF_</code> accessions with the same number
+keep different keys, because they are different records.</p>
 </div>
 <div id="structural-regex-10" class="section level2">
 <h2>Structural Regex</h2>
@@ -892,12 +1560,45 @@ before classification.</p>
 <pre><code>9780306406157</code></pre>
 </div>
 </div>
+<div id="resolver-url-and-curie-11" class="section level2">
+<h2>Resolver URL and CURIE</h2>
+<table>
+<colgroup>
+<col width="26%" />
+<col width="39%" />
+<col width="34%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Form</th>
+<th>Example</th>
+<th>Source</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>URL</td>
+<td><code>None</code></td>
+<td>No official resolver</td>
+</tr>
+<tr class="even">
+<td>CURIE</td>
+<td><code>isbn:9780306406157</code></td>
+<td><a href="https://bioregistry.io/registry/isbn">Bioregistry
+<code>isbn</code></a></td>
+</tr>
+</tbody>
+</table>
+</div>
 <div id="validation-in-scholid-11" class="section level2">
 <h2>Validation in scholid</h2>
 <p>ISBN validation requires a <strong>checksum-valid</strong> ISBN-10 or
 ISBN-13 in compact form (no hyphens or spaces in canonical output).
 Labeled or spaced input should be normalized first. Registry existence
 is not checked.</p>
+<p>The key from <code>scholid_key()</code> is the ISBN-13: an ISBN-10
+becomes <code>978</code>, its first nine digits, and a recomputed check
+digit, so both forms of a book share a key.</p>
 </div>
 <div id="structural-regex-11" class="section level2">
 <h2>Structural Regex</h2>
@@ -926,6 +1627,44 @@ is not checked.</p>
 <p>Internal numeric form:</p>
 <pre><code>1234567X</code></pre>
 </div>
+</div>
+<div id="resolver-url-and-curie-12" class="section level2">
+<h2>Resolver URL and CURIE</h2>
+<table>
+<colgroup>
+<col width="26%" />
+<col width="39%" />
+<col width="34%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Form</th>
+<th>Example</th>
+<th>Source</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>URL</td>
+<td><code>https://portal.issn.org/resource/ISSN/0317-8471</code></td>
+<td><a href="https://bioregistry.io/registry/issn">Bioregistry
+<code>issn</code></a></td>
+</tr>
+<tr class="even">
+<td>Also read</td>
+<td><code>https://issn.org/resource/ISSN/0317-8471</code></td>
+<td><a href="https://portal.issn.org/faq7">ISSN Portal FAQ</a>, 7.2</td>
+</tr>
+<tr class="odd">
+<td>CURIE</td>
+<td><code>issn:0317-8471</code></td>
+<td><a href="https://bioregistry.io/registry/issn">Bioregistry
+<code>issn</code></a></td>
+</tr>
+</tbody>
+</table>
+<p>The ISSN Portal FAQ gives the <code>issn.org</code> URL, which
+redirects to the portal record.</p>
 </div>
 <div id="validation-in-scholid-12" class="section level2">
 <h2>Validation in scholid</h2>
@@ -977,6 +1716,58 @@ YYMM.NNNNN</code></pre>
 <pre><code>^[a-z\-]+/\d{7}(v\d+)?$</code></pre>
 </div>
 </div>
+<div id="resolver-url-and-curie-13" class="section level2">
+<h2>Resolver URL and CURIE</h2>
+<table>
+<colgroup>
+<col width="26%" />
+<col width="39%" />
+<col width="34%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Form</th>
+<th>Example</th>
+<th>Source</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>URL</td>
+<td><code>https://arxiv.org/abs/2101.00001</code></td>
+<td><a href="https://info.arxiv.org/help/arxiv_identifier_for_services.html">arXiv
+identifier for services</a></td>
+</tr>
+<tr class="even">
+<td>CURIE</td>
+<td><code>arxiv:2101.00001</code></td>
+<td><a href="https://bioregistry.io/registry/arxiv">Bioregistry
+<code>arxiv</code></a></td>
+</tr>
+<tr class="odd">
+<td>DOI</td>
+<td><code>10.48550/arXiv.2101.00001</code></td>
+<td><a href="https://info.arxiv.org/help/doi.html">arXiv assigned
+DOIs</a></td>
+</tr>
+</tbody>
+</table>
+<p>arXiv registers one DataCite DOI per article:
+<code>10.48550/arXiv.</code> and the identifier, without a version. For
+old-style identifiers, the canonical form that arXiv uses leaves out the
+subject class, as in <code>10.48550/arXiv.hep-th/9901001</code> and
+<code>10.48550/arXiv.math/0309136</code>.
+<code>normalize_scholid(x, &quot;arxiv&quot;)</code> reads these DOIs bare, with a
+<code>doi:</code> label, or as <code>doi.org</code> URLs, with the
+prefix in any case. It rejects DOIs with a version or a subject class,
+which arXiv does not register. <code>detect_scholid_type()</code> still
+reports these values as <code>doi</code>.
+<code>format_scholid(x, &quot;arxiv&quot;, &quot;doi&quot;)</code> writes these DOIs, so it
+leaves out the version and the subject class:
+<code>math.GT/0309136v1</code> gives
+<code>10.48550/arXiv.math/0309136</code>. The URL and the CURIE keep
+both.</p>
+</div>
 <div id="validation-in-scholid-13" class="section level2">
 <h2>Validation in scholid</h2>
 <p>arXiv validation is <strong>structural only</strong>. Both modern
@@ -985,6 +1776,8 @@ forms are accepted. Optional version suffix <code>vN</code> is allowed.
 Wrapped <code>arXiv:</code> labels and <code>https://arxiv.org/</code>
 URLs should be normalized before classification. No checksum; registry
 existence is not checked.</p>
+<p>The key from <code>scholid_key()</code> drops the version suffix, so
+all versions of a preprint share a key.</p>
 <hr />
 </div>
 </div>
@@ -1014,8 +1807,40 @@ with <code>.</code></li>
 </ul>
 <p>Example:</p>
 <pre><code>1992ApJ...400L...1W</code></pre>
-<p>Preferred resolver URLs include:</p>
-<pre><code>https://ui.adsabs.harvard.edu/abs/1992ApJ...400L...1W</code></pre>
+</div>
+<div id="resolver-url-and-curie-14" class="section level2">
+<h2>Resolver URL and CURIE</h2>
+<table>
+<colgroup>
+<col width="26%" />
+<col width="39%" />
+<col width="34%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Form</th>
+<th>Example</th>
+<th>Source</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>URL</td>
+<td><code>https://ui.adsabs.harvard.edu/abs/1992ApJ...400L...1W</code></td>
+<td><a href="https://adsabs.github.io/help/faq/">ADS help</a></td>
+</tr>
+<tr class="even">
+<td>Older URL</td>
+<td><code>https://adsabs.harvard.edu/abs/1992ApJ...400L...1W</code></td>
+<td>Classic ADS; still resolves</td>
+</tr>
+<tr class="odd">
+<td>CURIE</td>
+<td><code>None</code></td>
+<td>No Bioregistry entry</td>
+</tr>
+</tbody>
+</table>
 </div>
 <div id="validation-in-scholid-14" class="section level2">
 <h2>Validation in scholid</h2>
@@ -1055,6 +1880,42 @@ canonicalizes them to uppercase.</p>
 <pre><code>W2741809807
 A5023888391
 I97018004</code></pre>
+</div>
+<div id="resolver-url-and-curie-15" class="section level2">
+<h2>Resolver URL and CURIE</h2>
+<table>
+<colgroup>
+<col width="26%" />
+<col width="39%" />
+<col width="34%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Form</th>
+<th>Example</th>
+<th>Source</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>URL</td>
+<td><code>https://openalex.org/W2741809807</code></td>
+<td><a href="https://developers.openalex.org/guides/key-concepts">OpenAlex key
+concepts</a></td>
+</tr>
+<tr class="even">
+<td>Also read</td>
+<td><code>https://api.openalex.org/works/W2741809807</code></td>
+<td>OpenAlex API</td>
+</tr>
+<tr class="odd">
+<td>CURIE</td>
+<td><code>openalex:W2741809807</code></td>
+<td><a href="https://bioregistry.io/registry/openalex">Bioregistry
+<code>openalex</code></a></td>
+</tr>
+</tbody>
+</table>
 </div>
 <div id="validation-in-scholid-15" class="section level2">
 <h2>Validation in scholid</h2>
@@ -1099,10 +1960,43 @@ variant (<code>.</code>) suffix</li>
 <p>Examples:</p>
 <pre><code>ark:/12148/btv1b8449691v/f29
 ark:/13030/654xz321</code></pre>
-<p>Resolver URLs often embed the ARK after the host, for example:</p>
-<pre><code>https://n2t.net/ark:/12148/btv1b8449691v</code></pre>
 <p>The labels <code>ark:</code> and <code>ark:/</code> are equivalent;
 <code>scholid</code> canonicalizes to <code>ark:/</code>.</p>
+</div>
+<div id="resolver-url-and-curie-16" class="section level2">
+<h2>Resolver URL and CURIE</h2>
+<table>
+<colgroup>
+<col width="26%" />
+<col width="39%" />
+<col width="34%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Form</th>
+<th>Example</th>
+<th>Source</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>URL</td>
+<td><code>https://n2t.net/ark:/12148/btv1b8449691v</code></td>
+<td><a href="https://arks.org/about/running-minters-and-resolvers/">Running
+minters and resolvers</a></td>
+</tr>
+<tr class="even">
+<td>CURIE</td>
+<td><code>ark:/12148/btv1b8449691v</code></td>
+<td><a href="https://bioregistry.io/registry/ark">Bioregistry
+<code>ark</code></a></td>
+</tr>
+</tbody>
+</table>
+<p>The CURIE is the canonical form. <code>normalize_scholid()</code>
+reads an ARK after any host, such as an institution’s own resolver. A
+slash at the end of the URL is kept, because an ARK name can end in a
+slash.</p>
 </div>
 <div id="validation-in-scholid-16" class="section level2">
 <h2>Validation in scholid</h2>
@@ -1142,8 +2036,40 @@ identifier</li>
 </ul>
 <p>Optional qualifiers may follow, separated by semicolons:</p>
 <pre><code>swh:1:cnt:4d99d2d18326621ccdd70f5ea66c2e2ac236ad8b;origin=https://example.org/repo.git;path=/src/main.c;lines=9-15</code></pre>
-<p>Resolver URLs include:</p>
-<pre><code>https://archive.softwareheritage.org/swh:1:cnt:94a9ed024d3859793618152ea559a168bbcbb5e2</code></pre>
+</div>
+<div id="resolver-url-and-curie-17" class="section level2">
+<h2>Resolver URL and CURIE</h2>
+<table>
+<colgroup>
+<col width="26%" />
+<col width="39%" />
+<col width="34%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Form</th>
+<th>Example</th>
+<th>Source</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>URL</td>
+<td><code>https://archive.softwareheritage.org/swh:1:cnt:94a9ed024d3859793618152ea559a168bbcbb5e2</code></td>
+<td><a href="https://docs.softwareheritage.org/devel/swh-model/persistent-identifiers.html">SWHID
+specification</a>, “Resolvers”</td>
+</tr>
+<tr class="even">
+<td>CURIE</td>
+<td><code>swh:1:cnt:94a9ed024d3859793618152ea559a168bbcbb5e2</code></td>
+<td><a href="https://bioregistry.io/registry/swh">Bioregistry
+<code>swh</code></a></td>
+</tr>
+</tbody>
+</table>
+<p>The CURIE is the canonical form. A slash at the end of a URL is
+dropped only if the SWHID has no qualifiers, because a <code>path</code>
+qualifier can end in a slash.</p>
 </div>
 <div id="validation-in-scholid-17" class="section level2">
 <h2>Validation in scholid</h2>
@@ -1156,6 +2082,9 @@ not performed by <code>scholid</code>.</p>
 example Git commit hashes). Known qualifier keys (<code>origin</code>,
 <code>visit</code>, <code>anchor</code>, <code>path</code>,
 <code>lines</code>) are validated conservatively when present.</p>
+<p>The key from <code>scholid_key()</code> drops the qualifiers and
+keeps the core identifier, because qualifiers describe the context of an
+object, not the object.</p>
 </div>
 <div id="structural-regex-16" class="section level2">
 <h2>Structural Regex</h2>
@@ -1173,6 +2102,42 @@ example Git commit hashes). Known qualifier keys (<code>origin</code>,
 checksum.</p>
 <p>Example:</p>
 <pre><code>12345678</code></pre>
+</div>
+<div id="resolver-url-and-curie-18" class="section level2">
+<h2>Resolver URL and CURIE</h2>
+<table>
+<colgroup>
+<col width="26%" />
+<col width="39%" />
+<col width="34%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Form</th>
+<th>Example</th>
+<th>Source</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>URL</td>
+<td><code>https://pubmed.ncbi.nlm.nih.gov/12345678/</code></td>
+<td><a href="https://bioregistry.io/registry/pubmed">Bioregistry
+<code>pubmed</code></a></td>
+</tr>
+<tr class="even">
+<td>Older URL</td>
+<td><code>https://www.ncbi.nlm.nih.gov/pubmed/12345678</code></td>
+<td>Legacy PubMed, retired in 2020; redirects</td>
+</tr>
+<tr class="odd">
+<td>CURIE</td>
+<td><code>pubmed:12345678</code></td>
+<td><a href="https://bioregistry.io/registry/pubmed">Bioregistry
+<code>pubmed</code></a></td>
+</tr>
+</tbody>
+</table>
 </div>
 <div id="validation-in-scholid-18" class="section level2">
 <h2>Validation in scholid</h2>
@@ -1215,6 +2180,44 @@ boundary):</p>
 <li>Literal prefix <code>PMC</code></li>
 <li>One or more digits</li>
 </ul>
+</div>
+<div id="resolver-url-and-curie-19" class="section level2">
+<h2>Resolver URL and CURIE</h2>
+<table>
+<colgroup>
+<col width="26%" />
+<col width="39%" />
+<col width="34%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Form</th>
+<th>Example</th>
+<th>Source</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>URL</td>
+<td><code>https://pmc.ncbi.nlm.nih.gov/articles/PMC1234567/</code></td>
+<td><a href="https://www.nlm.nih.gov/pubs/techbull/so24/so24_PMC_Website_Updates.html">NLM
+Technical Bulletin, 2024 Sep-Oct</a></td>
+</tr>
+<tr class="even">
+<td>Older URL</td>
+<td><code>https://www.ncbi.nlm.nih.gov/pmc/articles/PMC1234567/</code></td>
+<td>Used until 2024; redirects</td>
+</tr>
+<tr class="odd">
+<td>CURIE</td>
+<td><code>pmc:PMC1234567</code></td>
+<td><a href="https://bioregistry.io/registry/pmc">Bioregistry
+<code>pmc</code></a></td>
+</tr>
+</tbody>
+</table>
+<p>The CURIE keeps the <code>PMC</code> prefix: <code>pmc:1234567</code>
+is not read.</p>
 </div>
 <div id="validation-in-scholid-19" class="section level2">
 <h2>Validation in scholid</h2>

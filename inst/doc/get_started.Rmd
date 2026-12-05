@@ -9,8 +9,8 @@ vignette: >
 
 `scholid` is a lightweight, dependency-free (base R only) toolkit for
 working with scholarly and academic identifiers. It provides small,
-well-tested helpers to detect, normalize, classify, and extract common
-identifier strings.
+well-tested helpers to detect, normalize, compare, format, classify,
+extract, and locate common identifier strings.
 
 This vignette introduces the interface and typical workflows for
 mixed, messy identifier data.
@@ -29,7 +29,13 @@ consistently across identifier types:
 - `scholid_types()` lists supported identifier types.
 - `is_scholid(x, type)` checks whether values match the identifier type.
 - `normalize_scholid(x, type)` returns canonical identifier strings.
+- `scholid_key(x, type)` returns keys for comparing and deduplicating
+  identifiers.
+- `format_scholid(x, type, as)` writes identifiers as resolver URLs,
+  CURIEs, or arXiv DOIs.
 - `extract_scholid(text, type)` extracts identifiers from free text.
+- `locate_scholid(text, types)` finds identifiers of several types in free
+  text, with their positions.
 - `classify_scholid(x)` guesses the identifier type per element.
 - `detect_scholid_type(x)` detects identifier types from canonical or wrapped input values (e.g., URLs or labels).
 
@@ -52,9 +58,10 @@ the package site as *About identifiers*.
 
 `is_scholid()` checks whether each value is a valid identifier of a
 specific type. It expects canonical (or near-canonical) input; wrapped
-forms such as URLs should be normalized first. For checksum-based types
-(ORCID, ISBN, ISSN), both `is_scholid()` and `normalize_scholid()`
-verify the checksum. It is vectorized and preserves missing values.
+forms such as URLs should be normalized first. For types that define a
+checksum, both `is_scholid()` and `normalize_scholid()` verify it; the
+definitions vignette says which types do. It is vectorized and preserves
+missing values.
 
 ```{r check if DOI}
 x <- c(
@@ -104,6 +111,108 @@ Normalization is designed to be predictable:
 - `NA` input stays `NA`.
 - Invalid inputs typically become `NA_character_`.
 
+## Compare: `scholid_key()`
+
+Normalization keeps apart values that name the same thing in different
+ways: an ISBN-10 and its ISBN-13, versions of one arXiv preprint, or DOIs
+that differ only in the case of ASCII letters. `scholid_key()` normalizes
+values and gives them keys that match, for use with `duplicated()`,
+`unique()`, `match()`, or `merge()`.
+
+```{r key ISBN}
+x <- c(
+  "0306406152",
+  "ISBN 978-0-306-40615-7",
+  "0-8044-2957-X",
+  "9780804429573"
+)
+keys <- scholid::scholid_key(
+    x    = x,
+    type = "isbn"
+)
+keys
+x[!duplicated(keys)]
+```
+
+```{r key arXiv and DOI}
+scholid::scholid_key(
+    x    = c("2101.00001v1", "arXiv:2101.00001v2"),
+    type = "arxiv"
+)
+scholid::scholid_key(
+    x    = c("10.1000/abc", "https://doi.org/10.1000/ABC"),
+    type = "doi"
+)
+```
+
+Keys are for comparing only. Some don't pass `is_scholid()`, such as the
+RefSeq key `NM_000546` without its version, so keep the normalized values
+for storing and showing identifiers. The key rule of each type is in the
+definitions vignette.
+
+## Write: `format_scholid()`
+
+`format_scholid()` writes identifiers as resolver URLs (the default), as
+CURIEs, or, for arXiv preprints, as the DOIs that arXiv registers. It
+normalizes its input first, so wrapped values work, and values that don't
+normalize give `NA`. For links in a report:
+
+```{r format URLs}
+x <- c(
+  "doi:10.7717/peerj.4375",
+  "https://doi.org/10.1000/182",
+  "not a doi"
+)
+urls <- scholid::format_scholid(
+    x    = x,
+    type = "doi"
+)
+urls
+```
+
+`normalize_scholid()` reads the output back:
+
+```{r format round trip}
+scholid::normalize_scholid(
+    x    = urls,
+    type = "doi"
+)
+```
+
+CURIEs use the type's [Bioregistry](https://bioregistry.io) prefix:
+
+```{r format CURIEs}
+scholid::format_scholid(
+    x    = c("PMID: 12345678", "https://pubmed.ncbi.nlm.nih.gov/7654321/"),
+    type = "pmid",
+    as   = "curie"
+)
+```
+
+The arXiv DOI names the preprint, so it leaves out the version:
+
+```{r format arXiv DOI}
+scholid::format_scholid(
+    x    = c("arXiv:1706.03762v7", "hep-th/9901001"),
+    type = "arxiv",
+    as   = "doi"
+)
+```
+
+Not every type has every form. ISBNs, for example, have no resolver URL,
+and asking for one is an error that names the forms the type has:
+
+```{r format missing form, error = TRUE}
+scholid::format_scholid(
+    x    = "978-0-306-40615-7",
+    type = "isbn",
+    as   = "url"
+)
+```
+
+The forms of each type are listed under "Resolver URLs and CURIEs" in the
+definitions vignette.
+
 ## Extract: `extract_scholid()`
 
 Extraction is for harvesting identifiers from unstructured text. The
@@ -124,6 +233,37 @@ scholid::extract_scholid(
 
 The list return type is intentional: a single text string can contain
 multiple identifiers.
+
+## Locate: `locate_scholid()`
+
+`locate_scholid()` looks for identifiers of all supported types at once,
+or of the types given in `types`, and reports where each one is. The
+result is a data frame with one row per identifier: the element of `text`
+it was found in, its type, the token `extract_scholid()` returns for it,
+the identifier as written, and its start and end positions.
+
+```{r locate identifiers}
+txt <- c(
+  "See doi:10.1000/182 and ORCID 0000-0002-1825-0097.",
+  NA,
+  "ISBN 978 0 306 40615 7 (PMID 12345678)"
+)
+hits <- scholid::locate_scholid(text = txt)
+hits
+substr(txt[hits$element], hits$start, hits$end)
+```
+
+The digits `40615` inside the ISBN also look like a PMID. Where the spans
+of two hits overlap, `locate_scholid()` keeps the longer one, and for
+equal lengths the type that comes first in `scholid_types()`. Only the
+types asked for take part:
+
+```{r locate PMIDs only}
+scholid::locate_scholid(
+    text  = txt[3],
+    types = "pmid"
+)
+```
 
 ## Classify: `classify_scholid()`
 
@@ -231,7 +371,7 @@ already-canonical strings.
 
 - It uses base R only at runtime.
 - Functions are vectorized and return stable types.
-- Type-specific logic is kept in small `is_*()`, `normalize_*()`, and
-  `extract_*()` helpers.
+- Type-specific logic is kept in small `is_*()`, `normalize_*()`,
+  `key_*()`, and `extract_*()` helpers.
 - The package is designed to be a low-level building block for other
   packages and for workflows.
